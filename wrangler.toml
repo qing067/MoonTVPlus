@@ -1,8 +1,9 @@
 name = "moontv-plus"
-compatibility_date = "2025-09-01"
+compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 main = "./cloudflare-worker.ts"
 minify = true
+upload_source_maps = true
 
 # 静态资源配置
 # Cloudflare Workers Assets 用于服务静态文件
