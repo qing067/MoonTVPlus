@@ -126,7 +126,7 @@ async function fetchWithTimeout(
   proxyUrl: string
 ): Promise<Response> {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 10000); // 10秒超时
+  const timeoutId = setTimeout(() => controller.abort(), 5000); // 5秒超时，失败尽快切备用渠道
 
   // 检查是否使用代理
   const finalUrl =
@@ -261,24 +261,45 @@ async function requestDoubanWithFallback<T>(
   backup: { proxyType: DoubanProxyType; proxyUrl: string },
   runner: (requester: ReturnType<typeof buildDoubanRequester>) => Promise<T>
 ): Promise<T> {
-  const primaryRequester = buildDoubanRequester(primary.proxyType, primary.proxyUrl);
-  const backupRequester = buildDoubanRequester(backup.proxyType, backup.proxyUrl);
-
-  try {
-    return await runner(primaryRequester);
-  } catch (primaryError) {
-    const sameStrategy =
-      primary.proxyType === backup.proxyType && primary.proxyUrl === backup.proxyUrl;
-    if (sameStrategy) {
-      throw primaryError;
-    }
-
-    console.warn(
-      `[Douban] 主渠道失败，切换备用渠道: ${primary.proxyType} -> ${backup.proxyType}`,
-      primaryError
-    );
-    return runner(backupRequester);
+  // 渠道链：主渠道 -> 阿里 CDN（若未包含）-> 备用渠道。
+  // 腾讯 CDN 渠道故障时会长时间挂起（实测 522 且耗时 11 秒），
+  // 中间插入阿里 CDN 可避免等满超时再走服务端直连。
+  const chain: Array<{ proxyType: DoubanProxyType; proxyUrl: string }> = [primary];
+  if (primary.proxyType !== 'cmliussss-cdn-ali' && backup.proxyType !== 'cmliussss-cdn-ali') {
+    chain.push({ proxyType: 'cmliussss-cdn-ali', proxyUrl: '' });
   }
+  if (!(primary.proxyType === backup.proxyType && primary.proxyUrl === backup.proxyUrl)) {
+    chain.push(backup);
+  }
+
+  // 主渠道最近失败过则先跳过它，避免每次请求都等满超时（10 分钟后重试）
+  const failKey = `doubanChannelFail:${primary.proxyType}`;
+  try {
+    const failedAt = Number(localStorage.getItem(failKey) || 0);
+    if (failedAt && Date.now() - failedAt < 10 * 60 * 1000 && chain.length > 1) {
+      chain.push(chain.shift()!);
+    }
+  } catch {
+    // localStorage 不可用时忽略
+  }
+
+  let lastError: unknown;
+  for (const channel of chain) {
+    try {
+      const result = await runner(buildDoubanRequester(channel.proxyType, channel.proxyUrl));
+      if (channel.proxyType === primary.proxyType) {
+        try { localStorage.removeItem(failKey); } catch { /* ignore */ }
+      }
+      return result;
+    } catch (error) {
+      lastError = error;
+      if (channel.proxyType === primary.proxyType) {
+        try { localStorage.setItem(failKey, String(Date.now())); } catch { /* ignore */ }
+      }
+      console.warn(`[Douban] 渠道失败，切换下一个: ${channel.proxyType}`, error);
+    }
+  }
+  throw lastError;
 }
 
 function dispatchDoubanGlobalError(message: string) {
