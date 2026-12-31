@@ -17,12 +17,20 @@ export async function GET(request: NextRequest) {
     // 检查缓存是否存在且未过期
     const now = Date.now();
     if (cache && now - cache.timestamp < CACHE_DURATION) {
-      return NextResponse.json({
-        code: 200,
-        data: cache.data,
-        cached: true,
-        cacheAge: Math.floor((now - cache.timestamp) / 1000), // 缓存年龄（秒）
-      });
+      return NextResponse.json(
+        {
+          code: 200,
+          data: cache.data,
+          cached: true,
+          cacheAge: Math.floor((now - cache.timestamp) / 1000), // 缓存年龄（秒）
+        },
+        {
+          headers: {
+            'Cache-Control': 'public, max-age=3600, s-maxage=3600',
+            'CDN-Cache-Control': 'public, s-maxage=3600',
+          },
+        }
+      );
     }
 
     // 缓存不存在或已过期，获取新数据
@@ -54,11 +62,19 @@ export async function GET(request: NextRequest) {
       timestamp: now,
     };
 
-    return NextResponse.json({
-      code: 200,
-      data: result.list,
-      cached: false,
-    });
+    return NextResponse.json(
+      {
+        code: 200,
+        data: result.list,
+        cached: false,
+      },
+      {
+        headers: {
+          'Cache-Control': 'public, max-age=3600, s-maxage=3600',
+          'CDN-Cache-Control': 'public, s-maxage=3600',
+        },
+      }
+    );
   } catch (error) {
     console.error('获取TMDB即将上映数据失败:', error);
     return NextResponse.json(
