@@ -39,7 +39,8 @@ export default function TopProgressBar() {
 
       // /play 和 /live 页面：参数变化也显示进度条
       // 其他页面：仅路径变化时显示进度条
-      if (currentPathname === '/play' || currentPathname === '/live' || targetPathname !== previousPathnameRef.current) {
+      // 路径或查询参数变化都显示进度条（/douban?type=tv 这类同路径切换也要有反馈）
+      if (new URL(targetUrl, window.location.href).href !== window.location.href) {
         isNavigatingRef.current = true;
         NProgress.start();
       }
@@ -54,7 +55,7 @@ export default function TopProgressBar() {
 
       // /play 和 /live 页面：参数变化也显示进度条
       // 其他页面：仅路径变化时显示进度条
-      if (currentPathname === '/play' || currentPathname === '/live' || targetPathname !== previousPathnameRef.current) {
+      if (new URL(targetUrl, window.location.href).href !== window.location.href) {
         isNavigatingRef.current = true;
         NProgress.start();
       }
@@ -89,7 +90,7 @@ export default function TopProgressBar() {
           try {
             const targetOrigin = new URL(targetUrl, currentOrigin).origin;
             const targetPathname = new URL(targetUrl, currentOrigin).pathname;
-            if (currentOrigin === targetOrigin && targetPathname !== previousPathnameRef.current) {
+            if (currentOrigin === targetOrigin) {
               isNavigatingRef.current = true;
               NProgress.start();
             }
