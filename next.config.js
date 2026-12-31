@@ -62,6 +62,11 @@ const createNextConfig = (phase) => {
   ],
 
   experimental: {
+    // 客户端路由缓存：分类页之间来回切换时复用已渲染结果，避免每次都等服务端渲染
+    staleTimes: {
+      dynamic: 30,
+      static: 180,
+    },
     // Next.js 14 的 Android 原生 SWC 已停止发布，Termux 使用 WASM 编译器。
     ...(process.platform === 'android' ? { useWasmBinary: true } : {}),
     instrumentationHook: process.env.NODE_ENV === 'production' && !isEdgeBuild,
